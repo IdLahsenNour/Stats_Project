@@ -1,0 +1,11 @@
+# Raw PISA data (too large for GitHub, which rejects files over 100 MB)
+*.zip
+*.sav
+*.sas7bdat
+pisa_extracted/
+
+# Python environment and cache
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
