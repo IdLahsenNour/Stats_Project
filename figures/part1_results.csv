@@ -1,0 +1,10 @@
+"model","rmse","r2","n_params"
+"OLS",64.441,0.427,47
+"ridge lambda.min",64.359,0.428,47
+"ridge lambda.1se",64.428,0.427,47
+"enet lambda.min",64.418,0.427,45
+"enet lambda.1se",64.395,0.427,34
+"lasso lambda.min",64.42,0.427,45
+"lasso lambda.1se",64.427,0.427,34
+"Bayes horseshoe",64.407,0.427,32
+"GAM",63.086,0.45,67
