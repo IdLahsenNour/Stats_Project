@@ -1,11 +1,11 @@
 "model","rmse","r2","n_params"
-"OLS",64.441,0.427,46
-"ridge lambda.min",64.357,0.428,46
-"ridge lambda.1se",64.434,0.427,46
-"enet lambda.min",64.416,0.427,45
-"enet lambda.1se",64.406,0.427,34
-"lasso lambda.min",64.42,0.427,45
-"lasso lambda.1se",64.448,0.426,34
-"Bayes horseshoe",64.413,0.427,33
-"GAM k6",63.086,0.45,66
-"GAM k10",62.949,0.453,75
+"OLS",64.421,0.427,45
+"ridge lambda.min",64.335,0.429,45
+"ridge lambda.1se",64.374,0.428,45
+"enet lambda.min",64.401,0.427,44
+"enet lambda.1se",64.393,0.427,33
+"lasso lambda.min",64.401,0.427,44
+"lasso lambda.1se",64.437,0.427,33
+"Bayes horseshoe",64.407,0.427,33
+"GAM k6",63.077,0.451,65
+"GAM k10",62.942,0.453,74

@@ -134,9 +134,8 @@ sel <- data.frame(variable = rownames(cf), coef = cf[, 1]) |>
   arrange(desc(abs(coef)))
 print(sel)
 
-sel$type <- ifelse(sel$variable %in% dummy_names,
-                   "0/1 dummy (difference vs reference group)",
-                   "Scale (points per 1 SD)")
+sel$type <- ifelse(sel$variable %in% dummy_names, "0/1 dummy", "Scale (per 1 SD)")
+
 sel$variable <- factor(sel$variable, levels = sel$variable[order(abs(sel$coef))])
 
 ggplot(sel, aes(coef, variable)) +
@@ -188,6 +187,14 @@ if (RUN_BAYES) {
     theme_minimal()
   ggsave("figures/bayes_coefs.png", width = 7, height = 8, dpi = 300)
   
+  top20 <- head(post[order(-abs(post$median)), ], 20)
+  ggplot(top20, aes(median, reorder(variable, abs(median)), colour = lasso_kept)) +
+    geom_pointrange(aes(xmin = lo, xmax = hi), size = 0.3) +
+    geom_vline(xintercept = 0, linetype = 2) +
+    labs(x = "Posterior median and 95% interval", y = NULL, colour = "Kept by lasso") +
+    theme_minimal()
+  ggsave("figures/bayes_coefs_top20.png", width = 6, height = 4.5, dpi = 300)
+  
   # posterior predictive check
   pp_check(bfit, plotfun = "dens_overlay", nreps = 30) + theme_minimal()
   ggsave("figures/bayes_ppc.png", width = 6, height = 4, dpi = 300)
@@ -222,6 +229,7 @@ gam_fit <- gam_fits$k10
 print(summary(gam_fit))   # edf near 1 = effectively linear; clearly above 1 = non-linear
 
 png("figures/gam_check.png", width = 2400, height = 1800, res = 300)
+par(mfrow = c(2, 2))
 tryCatch(gam.check(gam_fit),
          error = function(e) message("gam.check failed: ", conditionMessage(e)))
 dev.off()
@@ -230,7 +238,13 @@ png("figures/gam_smooths.png", width = 2400, height = 1600, res = 300)
 plot(gam_fit, pages = 1, shade = TRUE, scale = 0)
 dev.off()
 
-
+gam_pred <- as.numeric(predict(gam_fits$k10, newdata = test))
+ps <- data.frame(school = test$CNTSCHID,
+                 ols = (y_test - ols_pred)^2, gam = (y_test - gam_pred)^2) |>
+  group_by(school) |> summarise(ols = sum(ols), gam = sum(gam), n = n())
+boot <- replicate(2000, { i <- sample(nrow(ps), replace = TRUE)
+sqrt(sum(ps$ols[i]) / sum(ps$n[i])) - sqrt(sum(ps$gam[i]) / sum(ps$n[i])) })
+quantile(boot, c(0.025, 0.5, 0.975))
 
 # Final results table
 results <- do.call(rbind, results)
