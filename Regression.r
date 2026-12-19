@@ -1,4 +1,6 @@
-# install.packages(c("glmnet", "dplyr", "ggplot2", "rstanarm"))
+# ================= 0. PACKAGES =================
+# Keep install lines commented out (installing while packages are loaded causes lock errors).
+# Needed: glmnet, dplyr, ggplot2, mgcv (ships with R), rstanarm, rstudioapi
 
 library(glmnet)
 library(dplyr)
@@ -10,18 +12,44 @@ set.seed(42)
 dir.create("figures", showWarnings = FALSE)
 
 RUN_BAYES  <- TRUE            
-drop_vars  <- character(0)  
+drop_vars  <- character(0)    
 
 
-
-# Loading and Setup
+# load and set up data
 dat <- read.csv("data.csv")
+
+# recode grade: tiny reference group made the dummies unstable 
+# The cleaning script dropped the lowest grade as the reference, which is very rare.
+# Rebuild grade as: below2 (<= -2, incl. old reference), m1 (-1), mod (0), above (>= 1),
+# and use the LARGEST category as the reference.
+gcols <- grep("^grade_", names(dat), value = TRUE)
+if (length(gcols) > 0) {
+  gvals <- as.numeric(sub("^\\.", "-", sub("^grade_", "", gcols)))
+  if (any(is.na(gvals))) stop("Could not parse grade values from: ", paste(gcols, collapse = ", "))
+  gmat <- as.matrix(dat[gcols])
+  has_dummy <- rowSums(gmat) > 0
+  gval <- ifelse(has_dummy, as.numeric(gmat %*% gvals), min(gvals) - 1)
+  cat("Grade relative to modal grade (lowest value = old reference group):\n")
+  print(table(gval))
+  
+  gcat <- factor(ifelse(gval <= -2, "below2",
+                        ifelse(gval == -1, "m1", "mod")))   # >= 0 merged into the modal group (only 20 students are above)
+  tab <- table(gcat)
+  ref <- names(which.max(tab))
+  cat("New grade categories:\n"); print(tab)
+  cat("Grade reference category:", ref, "\n")
+  if (any(tab < 100)) warning("A grade category has fewer than 100 students: ",
+                              paste(names(tab)[tab < 100], collapse = ", "))
+  
+  dat <- dat[setdiff(names(dat), gcols)]
+  for (lv in setdiff(levels(gcat), ref)) dat[[paste0("grade_", lv)]] <- as.integer(gcat == lv)
+}
 
 non_pred <- c("CNT", "CNTSCHID", "CNTSTUID", "W_FSTUWT",
               paste0("PV", 1:10), "split", "y")
 preds <- setdiff(names(dat), non_pred)
 
-# drop columns that are entirely missing 
+# drop columns that are entirely missing (parent-questionnaire scales not collected in Spain)
 all_na <- preds[sapply(dat[preds], function(x) all(is.na(x)))]
 if (length(all_na) > 0) cat("Dropping all-NA columns:", paste(all_na, collapse = ", "), "\n")
 preds <- setdiff(preds, c(all_na, drop_vars))
@@ -43,16 +71,16 @@ X_test  <- as.matrix(test[, preds]);  y_test  <- test$y
 cat("train:", nrow(train), "students,", n_distinct(train$CNTSCHID), "schools\n")
 cat("test: ", nrow(test),  "students,", n_distinct(test$CNTSCHID),  "schools\n")
 
-# metrics 
-# R2 is against the training mean so it is a strict out-of-sample R2
+# Metrics (R2 is against the training mean, so it is a strict out-of-sample R2)
 rmse <- function(y, yhat) sqrt(mean((y - yhat)^2))
 r2   <- function(y, yhat) 1 - sum((y - yhat)^2) / sum((y - mean(y_train))^2)
+
 add_result <- function(name, pred, n_params)
   data.frame(model = name, rmse = rmse(y_test, pred), r2 = r2(y_test, pred), n_params = n_params)
 
 
 
-# EDA
+# EDA 
 print(summary(dat$y))
 ggplot(dat, aes(y)) +
   geom_histogram(bins = 50, fill = "grey40", colour = "white") +
@@ -62,7 +90,7 @@ ggsave("figures/outcome_hist.png", width = 6, height = 4, dpi = 300)
 
 
 
-# OLS baseline
+# OLS regression (baseline)
 ols <- lm(y ~ ., data = train[, c("y", preds)])
 ols_pred <- predict(ols, newdata = test)
 cat("OLS train R2:", summary(ols)$r.squared, "\n")
@@ -71,9 +99,8 @@ if (any(is.na(coef(ols)))) warning("NA OLS coefficients (collinearity): ",
 
 
 
-# Ridge / Elastic Net / Lasso
-# CV folds are assigned by school so students from one school never sit in both
-# the fitting and validation folds.
+# Ridge , elastic net, and lasso regression with cross-validation to select lambda.
+# CV folds are assigned by SCHOOL so students from one school never sit in both the fitting and validation folds.
 K <- 10
 sch <- unique(train$CNTSCHID)
 fold_of_school <- setNames(sample(rep(1:K, length.out = length(sch))), sch)
@@ -120,17 +147,21 @@ ggplot(sel, aes(coef, variable)) +
 ggsave("figures/lasso_coefs.png", width = 7, height = 8, dpi = 300)
 sel$variable <- as.character(sel$variable)
 
+# bayesian regression with horseshoe prior (via rstanarm)
 
-
-# Bayesian Regression
 if (RUN_BAYES) {
-  if (file.exists("bayes_fit.rds")) {
-    bfit <- readRDS("bayes_fit.rds")
-  } else {
+  cache <- "bayes_fit.rds"
+  bfit <- NULL
+  if (file.exists(cache)) {
+    obj <- readRDS(cache)
+    if (is.list(obj) && identical(obj$preds, preds)) bfit <- obj$fit
+  }
+  if (is.null(bfit)) {
+    cat("Fitting Bayesian model (this takes a while)...\n")
     bfit <- stan_glm(y ~ ., data = train[, c("y", preds)], family = gaussian(),
                      prior = hs(), adapt_delta = 0.99,
                      chains = 4, iter = 1500, cores = 4, seed = 42)
-    saveRDS(bfit, "bayes_fit.rds")
+    saveRDS(list(fit = bfit, preds = preds), cache)
   }
   
   draws <- as.matrix(bfit)
@@ -146,6 +177,8 @@ if (RUN_BAYES) {
   post$excludes_zero <- post$lo > 0 | post$hi < 0
   post$lasso_kept <- post$variable %in% sel$variable
   print(table(lasso_kept = post$lasso_kept, bayes_excludes_zero = post$excludes_zero))
+  cat("Variables where lasso and Bayes disagree:\n")
+  print(post[post$lasso_kept != post$excludes_zero, ])
   write.csv(post, "figures/bayes_coefs.csv", row.names = FALSE)
   
   ggplot(post, aes(median, reorder(variable, abs(median)), colour = lasso_kept)) +
@@ -165,31 +198,41 @@ if (RUN_BAYES) {
   results[[length(results) + 1]] <- add_result("Bayes horseshoe", bayes_pred, sum(post$excludes_zero))
 }
 
-
-
-# GAM
-# Smooth terms for the key continuous predictors, linear terms for the rest.
+# GAM regression with smooth terms for the key continuous predictors, linear terms for the rest.
+# Fitted with k = 6 and k = 10 basis functions to check whether k = 6 was too restrictive.
 smooth_vars <- intersect(c("escs", "science_efficacy", "JOYSCIE", "STBELSCIE", "ENVAWARE", "CURIO"), preds)
 linear_vars <- setdiff(preds, smooth_vars)
-gam_formula <- as.formula(paste("y ~",
-                                paste(c(sprintf("s(%s, k = 6)", smooth_vars), linear_vars), collapse = " + ")))
 
-gam_fit <- bam(gam_formula, data = train, method = "fREML", discrete = TRUE)
-# edf near 1 = effectively linear
-# edf > 2 = clearly non-linear
-print(summary(gam_fit))     
-cat("AIC OLS:", AIC(ols), "| AIC GAM:", AIC(gam_fit), "\n")
+fit_gam <- function(k) {
+  f <- as.formula(paste("y ~", paste(c(sprintf("s(%s, k = %d)", smooth_vars, k), linear_vars),
+                                     collapse = " + ")))
+  bam(f, data = train, method = "fREML", discrete = TRUE)
+}
+gam_fits <- list(k6 = fit_gam(6), k10 = fit_gam(10))
+
+for (nm in names(gam_fits)) {
+  g <- gam_fits[[nm]]
+  cat("\nGAM", nm, "| AIC:", AIC(g), "| total edf:", round(sum(g$edf), 1), "\n")
+  results[[length(results) + 1]] <-
+    add_result(paste("GAM", nm), as.numeric(predict(g, newdata = test)), round(sum(g$edf)) - 1)
+}
+cat("AIC OLS:", AIC(ols), "\n")
+
+gam_fit <- gam_fits$k10
+print(summary(gam_fit))   # edf near 1 = effectively linear; clearly above 1 = non-linear
+
+png("figures/gam_check.png", width = 2400, height = 1800, res = 300)
+tryCatch(gam.check(gam_fit),
+         error = function(e) message("gam.check failed: ", conditionMessage(e)))
+dev.off()
 
 png("figures/gam_smooths.png", width = 2400, height = 1600, res = 300)
 plot(gam_fit, pages = 1, shade = TRUE, scale = 0)
 dev.off()
 
-gam_pred <- as.numeric(predict(gam_fit, newdata = test))
-results[[length(results) + 1]] <- add_result("GAM", gam_pred, round(sum(gam_fit$edf)) - 1)
 
 
-
-# Final Comparaison Table
+# Final results table
 results <- do.call(rbind, results)
 results[, c("rmse", "r2")] <- round(results[, c("rmse", "r2")], 3)
 print(results)
