@@ -1,7 +1,3 @@
-# ================= 0. PACKAGES =================
-# Keep install lines commented out (installing while packages are loaded causes lock errors).
-# Needed: glmnet, dplyr, ggplot2, mgcv (ships with R), rstanarm, rstudioapi
-
 library(glmnet)
 library(dplyr)
 library(ggplot2)
@@ -245,6 +241,8 @@ ps <- data.frame(school = test$CNTSCHID,
 boot <- replicate(2000, { i <- sample(nrow(ps), replace = TRUE)
 sqrt(sum(ps$ols[i]) / sum(ps$n[i])) - sqrt(sum(ps$gam[i]) / sum(ps$n[i])) })
 quantile(boot, c(0.025, 0.5, 0.975))
+
+
 
 # Final results table
 results <- do.call(rbind, results)
