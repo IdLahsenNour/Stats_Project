@@ -1,15 +1,4 @@
-"""
-Cut the PISA 2025 student file down to Spain only, keeping ALL columns,
-and save the variable labels so the questionnaire items can be identified.
 
-How to run (in the folder that contains CY09_MS_STU_PUF.sav):
-    pip install pandas pyreadstat pyarrow
-    python extract_spain.py
-
-It creates two files to upload to Claude:
-    spain_students.parquet   (all Spanish students, all columns)
-    spain_labels.json        (what each column means, and the answer codes)
-"""
 import json
 from pathlib import Path
 
