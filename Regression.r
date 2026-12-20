@@ -120,7 +120,7 @@ plot(cv_fits$lasso); dev.off()
 
 png("figures/lasso_path.png", width = 1800, height = 1200, res = 300)
 plot(cv_fits$lasso$glmnet.fit, xvar = "lambda", label = FALSE)
-abline(v = log(cv_fits$lasso$lambda.1se), lty = 2)
+abline(v = -log(cv_fits$lasso$lambda.1se), lty = 2)
 dev.off()
 
 # Variables kept by lasso at lambda.1se
