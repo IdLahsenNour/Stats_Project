@@ -9,3 +9,9 @@ pisa_extracted/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+pyproject.toml
+src
+.venv
+uv.lock
+.DS_Store
+.python-version
