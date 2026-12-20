@@ -1,0 +1,7 @@
+,test RMSE
+M0,85.27
+M1,77.31
+M2,77.18
+M3,68.77
+"OLS (M3 predictors, no school effects)",68.76
+Mixture of 2 regressions (mean prediction),68.73
